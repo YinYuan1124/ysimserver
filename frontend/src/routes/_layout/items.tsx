@@ -6,8 +6,9 @@ import { Suspense } from "react"
 import { ItemsService } from "@/client"
 import { DataTable } from "@/components/Common/DataTable"
 import AddItem from "@/components/Items/AddItem"
-import { columns } from "@/components/Items/columns"
+import { useItemColumns } from "@/components/Items/columns"
 import PendingItems from "@/components/Pending/PendingItems"
+import { usePageTitle, useTranslation } from "@/i18n"
 
 function getItemsQueryOptions() {
   return {
@@ -19,16 +20,11 @@ function getItemsQueryOptions() {
 
 export const Route = createFileRoute("/_layout/items")({
   component: Items,
-  head: () => ({
-    meta: [
-      {
-        title: "Items - FastAPI Template",
-      },
-    ],
-  }),
 })
 
 function ItemsTableContent() {
+  const { t } = useTranslation()
+  const columns = useItemColumns()
   const { data: items } = useSuspenseQuery(getItemsQueryOptions())
 
   if (items.data.length === 0) {
@@ -37,8 +33,8 @@ function ItemsTableContent() {
         <div className="rounded-full bg-muted p-4 mb-4">
           <Search className="h-8 w-8 text-muted-foreground" />
         </div>
-        <h3 className="text-lg font-semibold">You don't have any items yet</h3>
-        <p className="text-muted-foreground">Add a new item to get started</p>
+        <h3 className="text-lg font-semibold">{t("items.emptyTitle")}</h3>
+        <p className="text-muted-foreground">{t("items.emptyDescription")}</p>
       </div>
     )
   }
@@ -55,12 +51,17 @@ function ItemsTable() {
 }
 
 function Items() {
+  const { t } = useTranslation()
+  usePageTitle("pageTitle.items")
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Items</h1>
-          <p className="text-muted-foreground">Create and manage your items</p>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {t("items.title")}
+          </h1>
+          <p className="text-muted-foreground">{t("items.subtitle")}</p>
         </div>
         <AddItem />
       </div>

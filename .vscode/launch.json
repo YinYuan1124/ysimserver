@@ -1,28 +1,44 @@
 {
-    // Use IntelliSense to learn about possible attributes.
-    // Hover to view descriptions of existing attributes.
-    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    // 本地调试配置。更多说明：https://code.visualstudio.com/docs/editor/debugging
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Debug FastAPI Project backend: Python Debugger",
+            // 本地运行后端调试器（不使用 --reload，断点更可靠）
+            // 注意：Docker 中的 backend 也占用 8000 端口，调试前先执行
+            // docker compose stop backend
+            "name": "Debug Backend: FastAPI (local)",
             "type": "debugpy",
             "request": "launch",
             "module": "uvicorn",
             "args": [
                 "app.main:app",
-                "--reload"
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "8000"
             ],
             "cwd": "${workspaceFolder}/backend",
+            // uv 在项目根目录创建虚拟环境；macOS/Linux 请改为 .venv/bin/python
+            "python": "${workspaceFolder}/.venv/Scripts/python.exe",
             "jinja": true,
             "envFile": "${workspaceFolder}/.env",
+            "env": {
+                // 避免 Windows 中文控制台编码问题
+                "PYTHONUTF8": "1"
+            },
+            "justMyCode": true
         },
         {
+            // 前端调试：需要先启动 Vite 开发服务器（http://localhost:5173）
+            // 方式一（已安装 Bun）：cd frontend && bun install && bun run dev
+            // 方式二（使用 Docker）：
+            //   docker run --rm -it -v "${workspaceFolder}:/app" -w /app/frontend \
+            //     -p 5173:5173 oven/bun:1 sh -c "bun install && bun run dev -- --host 0.0.0.0"
+            "name": "Debug Frontend: Chrome (localhost:5173)",
             "type": "chrome",
             "request": "launch",
-            "name": "Debug Frontend: Launch Chrome against http://localhost:5173",
             "url": "http://localhost:5173",
             "webRoot": "${workspaceFolder}/frontend"
-        },
+        }
     ]
 }

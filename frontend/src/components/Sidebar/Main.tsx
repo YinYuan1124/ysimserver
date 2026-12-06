@@ -9,10 +9,11 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { type TranslationKey, useTranslation } from "@/i18n"
 
 export type Item = {
   icon: LucideIcon
-  title: string
+  titleKey: TranslationKey
   path: string
 }
 
@@ -21,6 +22,7 @@ interface MainProps {
 }
 
 export function Main({ items }: MainProps) {
+  const { t } = useTranslation()
   const { isMobile, setOpenMobile } = useSidebar()
   const router = useRouterState()
   const currentPath = router.location.pathname
@@ -39,15 +41,15 @@ export function Main({ items }: MainProps) {
             const isActive = currentPath === item.path
 
             return (
-              <SidebarMenuItem key={item.title}>
+              <SidebarMenuItem key={item.path}>
                 <SidebarMenuButton
-                  tooltip={item.title}
+                  tooltip={t(item.titleKey)}
                   isActive={isActive}
                   asChild
                 >
                   <RouterLink to={item.path} onClick={handleMenuClick}>
                     <item.icon />
-                    <span>{item.title}</span>
+                    <span>{t(item.titleKey)}</span>
                   </RouterLink>
                 </SidebarMenuButton>
               </SidebarMenuItem>

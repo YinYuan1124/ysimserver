@@ -170,3 +170,123 @@ docker compose -f compose.yml -f compose.deploy.yml up -d
 | 修改 `.env` 后不生效 | 容器环境变量在创建时注入，需 `docker compose up -d --force-recreate backend` |
 | `db` 一直 unhealthy | 查看 `docker compose logs db`，常见为端口冲突或密码/数据卷问题 |
 | 镜像拉取缓慢 | 配置 Docker 镜像加速器，或预先 `docker pull` 所需镜像 |
+
+## 10. WSL 一键启动完整环境（docker-compose.yml）
+
+仓库根目录的 `docker-compose.yml` 用于一次启动 ysimserver、PostgreSQL、Mailpit、
+vLLM、Open WebUI、Milvus（含 etcd、MinIO）等全部服务。
+
+在 WSL（Ubuntu）中执行：
+
+```bash
+cd /mnt/f/project/ysimserver
+docker compose -f docker-compose.yml up -d --build
+```
+
+> ⚠️ **必须加 `-f docker-compose.yml`**。仓库同时存在 `compose.yml`，
+> Docker Compose 默认会优先使用 `compose.yml`，否则启动的是旧的项目栈，
+> 而不是 vLLM / Milvus 这套完整环境。
+
+启动前如旧容器仍占用端口，可先停止：
+
+```bash
+docker stop ysimserver-backend-1 ysimserver-db-1 ysimserver-mailpit-1 \
+  ysimdb open-webui vllm milvus-standalone milvus-etcd milvus-minio 2>/dev/null || true
+```
+
+服务与端口：
+
+| 服务 | 地址 / 端口 | 说明 |
+| --- | --- | --- |
+| ysimserver | <http://localhost:8000> | 启动时自动迁移并创建初始用户 |
+| WebUI | <http://localhost:3000> | 已配置为连接 vLLM |
+| vLLM | <http://localhost:8001/v1> | API Key 默认 `ysim-vllm-key` |
+| PostgreSQL | `localhost:5432` | 数据库 `app` |
+| Milvus | `localhost:19530` | 指标端口 `9091` |
+| Mailpit | <http://localhost:8025> | SMTP `1025` |
+
+服务明细：
+
+| 服务 | 镜像 / 构建 | 容器端口 | 宿主机端口 | 数据挂载 |
+| --- | --- | --- | --- | --- |
+| `backend` | `backend/Dockerfile` | `8000` | `8000` | 镜像内包含前端产物 |
+| `postgres` | `postgres:18` | `5432` | `5432` | external 卷 `ysimserver_app-db-data` |
+| `mailpit` | `axllent/mailpit` | `1025`、`8025` | `1025`、`8025` | — |
+| `vllm` | `docker.m.daocloud.io/vllm/vllm-openai:latest` | `8000` | `8001` | `/home/yy/my_models/Qwen3-1.7B`（只读）、`hf_cache` |
+| `webui` | `ghcr.nju.edu.cn/open-webui/open-webui:main` | `8080` | `3000` | external 卷 `ollama-webui_open-webui-data` |
+| `milvus` | `registry.cn-hangzhou.aliyuncs.com/zilliztech/milvus:v2.5.4` | `19530`、`9091` | `19530`、`9091` | `/home/yy/milvus/volumes/milvus` |
+| `etcd` | `quay.io/coreos/etcd:v3.5.16` | `2379` | 仅内部 | `/home/yy/milvus/volumes/etcd` |
+| `minio` | `docker.m.daocloud.io/pgsty/silo:latest` | `9000`、`9001` | 仅内部 | `/home/yy/milvus/volumes/minio` |
+
+启动、重启、关闭：
+
+```bash
+# 启动（首次或代码有改动时，带 --build）
+docker compose -f docker-compose.yml up -d --build
+
+# 启动（不重新构建）
+docker compose -f docker-compose.yml up -d
+
+# 重启整个栈（不重新读取配置改动）
+docker compose -f docker-compose.yml restart
+
+# 重启单个服务
+docker compose -f docker-compose.yml restart backend
+
+# 修改后端代码后：重新构建并重启 backend
+docker compose -f docker-compose.yml up -d --build backend
+
+# 停止容器（保留容器，可快速再启动）
+docker compose -f docker-compose.yml stop
+
+# 停止并删除容器（保留数据卷）
+docker compose -f docker-compose.yml down
+
+# 停止并删除本项目命名卷（external 数据卷不会被删除）
+docker compose -f docker-compose.yml down -v
+```
+
+查看状态与日志：
+
+```bash
+docker compose -f docker-compose.yml ps
+docker compose -f docker-compose.yml logs -f vllm
+docker compose -f docker-compose.yml logs -f backend
+
+# 验证 vLLM
+curl http://localhost:8001/v1/models -H "Authorization: Bearer ysim-vllm-key"
+```
+
+> 修改了 `docker-compose.yml` 或 `.env` 后，`restart` 不会应用改动，
+> 应使用 `up -d`（Compose 会自动重建有变化的服务）。
+
+说明：
+- 该文件已按本机环境复用本地镜像、`/home/yy/my_models/Qwen3-1.7B` 模型、
+  `/home/yy/milvus/volumes/*` 数据目录，以及 `ysimserver_app-db-data`、
+  `ollama-webui_open-webui-data` 两个 external 数据卷。
+- vLLM 需要 NVIDIA GPU；本机 RTX 5060 Laptop（8GB 显存）建议继续使用
+  Qwen3-1.7B，或在 `.env` 中设置 `VLLM_MODEL` / `VLLM_MAX_MODEL_LEN`。
+- 在 `/mnt/f` 上构建较慢；如需更快构建，可将仓库复制到 WSL 原生目录后运行。
+
+可配置环境变量（写入 `.env` 或启动时通过环境变量覆盖）：
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `BACKEND_PORT` | `8000` | ysimserver 宿主机端口 |
+| `POSTGRES_PORT` | `5432` | PostgreSQL 宿主机端口 |
+| `VLLM_PORT` | `8001` | vLLM 宿主机端口 |
+| `WEBUI_PORT` | `3000` | Open WebUI 宿主机端口 |
+| `MILVUS_PORT` | `19530` | Milvus 宿主机端口 |
+| `MAILPIT_SMTP_PORT` / `MAILPIT_UI_PORT` | `1025` / `8025` | Mailpit 端口 |
+| `VLLM_MODEL` | `/models` | 模型路径或 Hugging Face 模型名 |
+| `VLLM_MODEL_DIR` | `/home/yy/my_models/Qwen3-1.7B` | 宿主机模型目录，挂载到容器 `/models` |
+| `VLLM_SERVED_MODEL_NAME` | `qwen3-1.7b` | API 中显示的模型名 |
+| `VLLM_GPU_MEMORY_UTILIZATION` | `0.9` | GPU 显存占用比例 |
+| `VLLM_MAX_MODEL_LEN` | `4096` | 最大上下文长度 |
+| `VLLM_API_KEY` | `ysim-vllm-key` | vLLM / WebUI 共用的 API Key |
+| `HUGGING_FACE_HUB_TOKEN` | 空 | 下载私有/受限模型时使用（可选） |
+| `MILVUS_ETCD_DIR` / `MILVUS_MINIO_DIR` / `MILVUS_DATA_DIR` | `/home/yy/milvus/volumes/*` | Milvus 数据目录 |
+| `POSTGRES_PASSWORD` / `SECRET_KEY` / `FIRST_SUPERUSER` / `FIRST_SUPERUSER_PASSWORD` | 取自 `.env` | 数据库与初始账号配置 |
+
+> 修改端口后，请同步修改访问地址。例如 `WEBUI_PORT=3001` 后访问
+> <http://localhost:3001>。

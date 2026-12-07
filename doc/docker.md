@@ -172,12 +172,10 @@ docker compose -f compose.yml -f compose.deploy.yml up -d
 | 镜像拉取缓慢 | 配置 Docker 镜像加速器，或预先 `docker pull` 所需镜像 |
 | backend 反复重启，日志含 `SECRET_KEY is "changethis"` | `fastapi run` 模式且 `FASTAPI_ENV` 非 `development` 时会拒绝默认密钥。本地设置 `FASTAPI_ENV=development`，或改用强密钥 |
 | `http://localhost:8001/v1` 打不开 | `/v1` 只是 API 前缀，不是可访问页面。用 `/health` 或 `/v1/models`（带 `Authorization: Bearer <key>`）；首次启动还需等待模型加载和 CUDA 图编译完成 |
-| WebUI 仍显示 Ollama / 看不到 `qwen3-1.7b` | Open WebUI 的持久化配置会覆盖环境变量。在「管理员设置 → 连接」中把 OpenAI API Base URL 改为 `http://vllm:8000/v1`、Key 设为 `ysim-vllm-key`，并关闭 Ollama；或临时设置 `RESET_CONFIG_ON_START=true` 启动一次以重置配置 |
-
 ## 10. WSL 一键启动完整环境（docker-compose.yml）
 
 仓库根目录的 `docker-compose.yml` 用于一次启动 ysimserver、PostgreSQL、Mailpit、
-vLLM、Open WebUI、Milvus（含 etcd、MinIO）等全部服务。
+Milvus（含 etcd、MinIO）等服务。vLLM 标记为开发用 profile，默认不启动。
 
 在 WSL（Ubuntu）中执行：
 
@@ -194,7 +192,7 @@ docker compose -f docker-compose.yml up -d --build
 
 ```bash
 docker stop ysimserver-backend-1 ysimserver-db-1 ysimserver-mailpit-1 \
-  ysimdb open-webui vllm milvus-standalone milvus-etcd milvus-minio 2>/dev/null || true
+  ysimdb vllm milvus-standalone milvus-etcd milvus-minio 2>/dev/null || true
 ```
 
 服务与端口：
@@ -202,8 +200,7 @@ docker stop ysimserver-backend-1 ysimserver-db-1 ysimserver-mailpit-1 \
 | 服务 | 地址 / 端口 | 说明 |
 | --- | --- | --- |
 | ysimserver | <http://localhost:8000> | 启动时自动迁移并创建初始用户 |
-| WebUI | <http://localhost:3000> | 已配置为连接 vLLM |
-| vLLM | <http://localhost:8001/v1> | API Key 默认 `ysim-vllm-key` |
+| vLLM（开发） | <http://localhost:8001/v1> | 需 `--profile dev`；API Key 默认 `ysim-vllm-key` |
 | PostgreSQL | `localhost:5432` | 数据库 `app` |
 | Milvus | `localhost:19530` | 指标端口 `9091` |
 | Mailpit | <http://localhost:8025> | SMTP `1025` |
@@ -215,11 +212,13 @@ docker stop ysimserver-backend-1 ysimserver-db-1 ysimserver-mailpit-1 \
 | `backend` | `backend/Dockerfile` | `8000` | `8000` | 镜像内包含前端产物 |
 | `postgres` | `postgres:18` | `5432` | `5432` | external 卷 `ysimserver_app-db-data` |
 | `mailpit` | `axllent/mailpit` | `1025`、`8025` | `1025`、`8025` | — |
-| `vllm` | `docker.m.daocloud.io/vllm/vllm-openai:latest` | `8000` | `8001` | `/home/yy/my_models/Qwen3-1.7B`（只读）、`hf_cache` |
-| `webui` | `ghcr.nju.edu.cn/open-webui/open-webui:main` | `8080` | `3000` | external 卷 `ollama-webui_open-webui-data` |
+| `vllm`（profile `dev`） | `docker.m.daocloud.io/vllm/vllm-openai:latest` | `8000` | `8001` | `/home/yy/my_models/Qwen3-1.7B`（只读）、`hf_cache` |
 | `milvus` | `registry.cn-hangzhou.aliyuncs.com/zilliztech/milvus:v2.5.4` | `19530`、`9091` | `19530`、`9091` | `/home/yy/milvus/volumes/milvus` |
 | `etcd` | `quay.io/coreos/etcd:v3.5.16` | `2379` | 仅内部 | `/home/yy/milvus/volumes/etcd` |
 | `minio` | `docker.m.daocloud.io/pgsty/silo:latest` | `9000`、`9001` | 仅内部 | `/home/yy/milvus/volumes/minio` |
+
+> `vllm` 配置了 `profiles: ["dev"]`，默认 `up -d` 不会启动，
+> 只有开发调试时才需要启动。
 
 启动、重启、关闭：
 
@@ -229,6 +228,15 @@ docker compose -f docker-compose.yml up -d --build
 
 # 启动（不重新构建）
 docker compose -f docker-compose.yml up -d
+
+# 开发时启动 vLLM（按需，默认不会随 up -d 启动）
+docker compose -f docker-compose.yml --profile dev up -d vllm
+
+# 开发时启动全套（含 vLLM）
+docker compose -f docker-compose.yml --profile dev up -d --build
+
+# 关闭时连同开发服务一起停止
+docker compose -f docker-compose.yml --profile dev down
 
 # 重启整个栈（不重新读取配置改动）
 docker compose -f docker-compose.yml restart
@@ -253,8 +261,9 @@ docker compose -f docker-compose.yml down -v
 
 ```bash
 docker compose -f docker-compose.yml ps
-docker compose -f docker-compose.yml logs -f vllm
 docker compose -f docker-compose.yml logs -f backend
+# 仅开发时启动过 vLLM 才需要
+docker compose -f docker-compose.yml logs -f vllm
 
 # 验证 vLLM（/v1 本身不是接口，必须带鉴权访问具体路径）
 curl http://localhost:8001/health
@@ -270,10 +279,11 @@ curl http://localhost:8001/v1/models -H "Authorization: Bearer ysim-vllm-key"
 
 说明：
 - 该文件已按本机环境复用本地镜像、`/home/yy/my_models/Qwen3-1.7B` 模型、
-  `/home/yy/milvus/volumes/*` 数据目录，以及 `ysimserver_app-db-data`、
-  `ollama-webui_open-webui-data` 两个 external 数据卷。
-- vLLM 需要 NVIDIA GPU；本机 RTX 5060 Laptop（8GB 显存）建议继续使用
-  Qwen3-1.7B，或在 `.env` 中设置 `VLLM_MODEL` / `VLLM_MAX_MODEL_LEN`。
+  `/home/yy/milvus/volumes/*` 数据目录，以及 `ysimserver_app-db-data`
+  external 数据卷。
+- vLLM 仅在 `--profile dev` 下启动，用于开发调试。vLLM 需要 NVIDIA GPU；
+  本机 RTX 5060 Laptop（8GB 显存）建议继续使用 Qwen3-1.7B，或在 `.env` 中
+  设置 `VLLM_MODEL` / `VLLM_MAX_MODEL_LEN`。
 - 在 `/mnt/f` 上构建较慢；如需更快构建，可将仓库复制到 WSL 原生目录后运行。
 
 可配置环境变量（写入 `.env` 或启动时通过环境变量覆盖）：
@@ -282,8 +292,7 @@ curl http://localhost:8001/v1/models -H "Authorization: Bearer ysim-vllm-key"
 | --- | --- | --- |
 | `BACKEND_PORT` | `8000` | ysimserver 宿主机端口 |
 | `POSTGRES_PORT` | `5432` | PostgreSQL 宿主机端口 |
-| `VLLM_PORT` | `8001` | vLLM 宿主机端口 |
-| `WEBUI_PORT` | `3000` | Open WebUI 宿主机端口 |
+| `VLLM_PORT` | `8001` | vLLM 宿主机端口（开发） |
 | `MILVUS_PORT` | `19530` | Milvus 宿主机端口 |
 | `MAILPIT_SMTP_PORT` / `MAILPIT_UI_PORT` | `1025` / `8025` | Mailpit 端口 |
 | `VLLM_MODEL` | `/models` | 模型路径或 Hugging Face 模型名 |
@@ -292,11 +301,11 @@ curl http://localhost:8001/v1/models -H "Authorization: Bearer ysim-vllm-key"
 | `VLLM_GPU_MEMORY_UTILIZATION` | `0.9` | GPU 显存占用比例 |
 | `VLLM_MAX_MODEL_LEN` | `4096` | 最大上下文长度 |
 | `VLLM_TOOL_CALL_PARSER` | `hermes` | 工具调用解析器（Qwen3/Qwen2.5 使用 `hermes`） |
-| `VLLM_API_KEY` | `ysim-vllm-key` | vLLM / WebUI 共用的 API Key |
+| `VLLM_API_KEY` | `ysim-vllm-key` | vLLM API Key |
 | `FASTAPI_ENV` | `development` | 本地开发允许使用 `.env` 默认密钥；生产环境应改用强密钥并删除此项 |
 | `HUGGING_FACE_HUB_TOKEN` | 空 | 下载私有/受限模型时使用（可选） |
 | `MILVUS_ETCD_DIR` / `MILVUS_MINIO_DIR` / `MILVUS_DATA_DIR` | `/home/yy/milvus/volumes/*` | Milvus 数据目录 |
 | `POSTGRES_PASSWORD` / `SECRET_KEY` / `FIRST_SUPERUSER` / `FIRST_SUPERUSER_PASSWORD` | 取自 `.env` | 数据库与初始账号配置 |
 
-> 修改端口后，请同步修改访问地址。例如 `WEBUI_PORT=3001` 后访问
-> <http://localhost:3001>。
+> 修改端口后，请同步修改访问地址。例如 `BACKEND_PORT=8001` 后访问
+> <http://localhost:8001>。

@@ -56,6 +56,8 @@ services:
     # 启动前执行数据库迁移并创建初始超级用户（脚本可重复执行）
     command: bash -c "bash scripts/prestart.sh && fastapi run --workers 4"
     environment:
+      # 本地开发环境：允许使用 .env 中的默认密钥（生产环境请改用强密钥并删除此项）
+      FASTAPI_ENV: development
       PROJECT_NAME: ${PROJECT_NAME:-ysimserver}
       SECRET_KEY: ${SECRET_KEY:-changethis}
       FIRST_SUPERUSER: ${FIRST_SUPERUSER:-admin@example.com}

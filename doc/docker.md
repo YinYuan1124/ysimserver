@@ -170,6 +170,9 @@ docker compose -f compose.yml -f compose.deploy.yml up -d
 | 修改 `.env` 后不生效 | 容器环境变量在创建时注入，需 `docker compose up -d --force-recreate backend` |
 | `db` 一直 unhealthy | 查看 `docker compose logs db`，常见为端口冲突或密码/数据卷问题 |
 | 镜像拉取缓慢 | 配置 Docker 镜像加速器，或预先 `docker pull` 所需镜像 |
+| backend 反复重启，日志含 `SECRET_KEY is "changethis"` | `fastapi run` 模式且 `FASTAPI_ENV` 非 `development` 时会拒绝默认密钥。本地设置 `FASTAPI_ENV=development`，或改用强密钥 |
+| `http://localhost:8001/v1` 打不开 | `/v1` 只是 API 前缀，不是可访问页面。用 `/health` 或 `/v1/models`（带 `Authorization: Bearer <key>`）；首次启动还需等待模型加载和 CUDA 图编译完成 |
+| WebUI 仍显示 Ollama / 看不到 `qwen3-1.7b` | Open WebUI 的持久化配置会覆盖环境变量。在「管理员设置 → 连接」中把 OpenAI API Base URL 改为 `http://vllm:8000/v1`、Key 设为 `ysim-vllm-key`，并关闭 Ollama；或临时设置 `RESET_CONFIG_ON_START=true` 启动一次以重置配置 |
 
 ## 10. WSL 一键启动完整环境（docker-compose.yml）
 
@@ -253,9 +256,14 @@ docker compose -f docker-compose.yml ps
 docker compose -f docker-compose.yml logs -f vllm
 docker compose -f docker-compose.yml logs -f backend
 
-# 验证 vLLM
+# 验证 vLLM（/v1 本身不是接口，必须带鉴权访问具体路径）
+curl http://localhost:8001/health
 curl http://localhost:8001/v1/models -H "Authorization: Bearer ysim-vllm-key"
 ```
+
+> vLLM 首次启动需要加载模型、执行 CUDA 图捕获和编译，通常需要 **2–5 分钟**；
+> 期间端口已映射但 API 尚未就绪。后续启动会快一些（若保留容器）。
+> 在浏览器直接打开 `http://localhost:8001/v1` 会返回 401/404，这是正常现象。
 
 > 修改了 `docker-compose.yml` 或 `.env` 后，`restart` 不会应用改动，
 > 应使用 `up -d`（Compose 会自动重建有变化的服务）。
@@ -284,6 +292,7 @@ curl http://localhost:8001/v1/models -H "Authorization: Bearer ysim-vllm-key"
 | `VLLM_GPU_MEMORY_UTILIZATION` | `0.9` | GPU 显存占用比例 |
 | `VLLM_MAX_MODEL_LEN` | `4096` | 最大上下文长度 |
 | `VLLM_API_KEY` | `ysim-vllm-key` | vLLM / WebUI 共用的 API Key |
+| `FASTAPI_ENV` | `development` | 本地开发允许使用 `.env` 默认密钥；生产环境应改用强密钥并删除此项 |
 | `HUGGING_FACE_HUB_TOKEN` | 空 | 下载私有/受限模型时使用（可选） |
 | `MILVUS_ETCD_DIR` / `MILVUS_MINIO_DIR` / `MILVUS_DATA_DIR` | `/home/yy/milvus/volumes/*` | Milvus 数据目录 |
 | `POSTGRES_PASSWORD` / `SECRET_KEY` / `FIRST_SUPERUSER` / `FIRST_SUPERUSER_PASSWORD` | 取自 `.env` | 数据库与初始账号配置 |

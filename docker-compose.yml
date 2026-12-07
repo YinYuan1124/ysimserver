@@ -112,6 +112,11 @@ services:
       - ${VLLM_GPU_MEMORY_UTILIZATION:-0.9}
       - --max-model-len
       - ${VLLM_MAX_MODEL_LEN:-4096}
+      # 允许客户端（Open WebUI）使用 tool_choice="auto" 的工具调用
+      - --enable-auto-tool-choice
+      # Qwen3 / Qwen2.5 使用 Hermes 格式的工具调用解析器
+      - --tool-call-parser
+      - ${VLLM_TOOL_CALL_PARSER:-hermes}
     ports:
       # 宿主机 8001 -> 容器 8000，避免与 ysimserver 的 8000 冲突
       - "${VLLM_PORT:-8001}:8000"

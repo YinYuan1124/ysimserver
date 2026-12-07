@@ -291,6 +291,7 @@ curl http://localhost:8001/v1/models -H "Authorization: Bearer ysim-vllm-key"
 | `VLLM_SERVED_MODEL_NAME` | `qwen3-1.7b` | API 中显示的模型名 |
 | `VLLM_GPU_MEMORY_UTILIZATION` | `0.9` | GPU 显存占用比例 |
 | `VLLM_MAX_MODEL_LEN` | `4096` | 最大上下文长度 |
+| `VLLM_TOOL_CALL_PARSER` | `hermes` | 工具调用解析器（Qwen3/Qwen2.5 使用 `hermes`） |
 | `VLLM_API_KEY` | `ysim-vllm-key` | vLLM / WebUI 共用的 API Key |
 | `FASTAPI_ENV` | `development` | 本地开发允许使用 `.env` 默认密钥；生产环境应改用强密钥并删除此项 |
 | `HUGGING_FACE_HUB_TOKEN` | 空 | 下载私有/受限模型时使用（可选） |
